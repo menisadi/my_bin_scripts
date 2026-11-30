@@ -15,6 +15,8 @@ Commands:
   next, n     Skip to the next track
   prev, p     Skip to the previous track
   now         Show what's playing
+  like        Like the current track
+  unlike      Unlike the current track
 
 Options:
   -h, --help  Show this help
@@ -110,6 +112,8 @@ case "${command_name}" in
   pause) spotify_player playback pause ;;
   next | n) spotify_player playback next ;;
   prev | p) spotify_player playback previous ;;
+  like) spotify_player like ;;
+  unlike) spotify_player like --unlike ;;
   now)
     command -v jq >/dev/null 2>&1 || _die "sp: jq not found"
     _now_playing
