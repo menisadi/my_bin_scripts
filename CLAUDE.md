@@ -25,5 +25,5 @@ Personal `~/bin` scripts. Keep them small, readable, and portable across macOS a
   GNU-vs-BSD `date` pattern).
 
 ## Before committing
-- Run `shellcheck` on changed scripts; fix or justify warnings.
+- Lint changed scripts: `shellcheck` for bash, `shuck check` for zsh; fix or justify warnings.
 - Commits follow Conventional Commits (`feat:`, `fix:`, …).
