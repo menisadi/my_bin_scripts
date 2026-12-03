@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+usage() {
+  cat <<'EOF'
+Usage: brewrm [-h|--help]
+
+Pick installed Homebrew formulae and casks with gum, confirm, then uninstall.
+Requires: brew, gum, jq.
+EOF
+}
+
+_warn() { printf '%s\n' "$*" >&2; }
+_die() {
+  _warn "$@"
+  exit 1
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  "") ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac
+
+command -v brew >/dev/null 2>&1 || _die "brew not found"
+command -v gum >/dev/null 2>&1 || _die "gum not found"
+command -v jq >/dev/null 2>&1 || _die "jq not found"
+
+# Lines look like "name (formula) - desc" or "name (cask) - desc".
+choices="$(
+  brew info --json=v2 --installed |
+    jq -r '
+      (.formulae[] | "\(.name) (formula) - \(.desc // "")"),
+      (.casks[] | "\(.token) (cask) - \(.desc // "")")
+    ' | sort
+)"
+
+[[ -n "${choices}" ]] || _die "Nothing installed."
+
+selected="$(
+  printf '%s\n' "${choices}" |
+    gum filter --no-limit --header "Select packages to uninstall (tab to mark, enter to confirm)" || true
+)"
+
+[[ -n "${selected}" ]] || exit 0
+
+formulae=()
+casks=()
+while IFS= read -r line; do
+  [[ -n "${line}" ]] || continue
+  name="${line%% *}"
+  case "${line}" in
+    "${name} (cask)"*) casks+=("${name}") ;;
+    *) formulae+=("${name}") ;;
+  esac
+done <<<"${selected}"
+
+printf 'About to uninstall:\n'
+printf '  %s\n' "${formulae[@]+"${formulae[@]}"}" "${casks[@]+"${casks[@]}"}"
+
+gum confirm "Uninstall $((${#formulae[@]} + ${#casks[@]})) package(s)?" || exit 0
+
+if ((${#formulae[@]} > 0)); then
+  brew uninstall --formula "${formulae[@]}"
+fi
+if ((${#casks[@]} > 0)); then
+  brew uninstall --cask "${casks[@]}"
+fi
