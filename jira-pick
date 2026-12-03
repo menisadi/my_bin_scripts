@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# jira-pick — list, pick, and view Jira issues (wraps jira-cli + gum + qsv).
+#
+# Portability: `week` computes dates with BSD `date -v` on macOS and falls
+# back to GNU `date -d` elsewhere.
+set -euo pipefail
+IFS=$'\n\t'
+
+readonly JIRA_EMAIL="menis@intentiq.com"
+readonly JIRA_SITE="https://iiq.atlassian.net"
+readonly PLANNED_WEEK_FIELD="customfield_10772"
+readonly OPEN_STATUSES=(--status "To Do" --status "In Progress")
+
+usage() {
+	cat <<'EOF'
+Usage: jira-pick <command> [args]
+
+Commands:
+  view <KEY>                          Show an issue and its subtasks
+  epic <PARENT> [--all] [--list]      Children of a parent issue (To Do / In Progress)
+  week [YYYY-MM-DD] [--label L] [--all] [--list]
+                                      My issues planned for the week starting that Monday
+  set-week <KEY> <YYYY-MM-DD>         Set an issue's "Planned Week" field
+
+Common flags:
+  --all    Include all statuses
+  --list   Print a table instead of opening the picker
+EOF
+}
+
+_warn() { printf '%s\n' "$*" >&2; }
+_die() {
+	_warn "$@"
+	exit 1
+}
+
+# _show <list_mode> <list_columns> <pick_columns> <jira issue list args...>
+# Prints a table (list mode) or opens a gum picker and views the chosen issue.
+_show() {
+	local list_mode="$1" list_columns="$2" pick_columns="$3"
+	shift 3
+
+	if [[ "${list_mode}" == true ]]; then
+		jira issue list "$@" --csv --columns "${list_columns}" 2>&1 |
+			qsv table |
+			cut -c1-"${COLUMNS:-$(tput cols)}"
+		return 0
+	fi
+
+	local selected
+	selected=$(jira issue list "$@" --csv --columns "${pick_columns}" 2>&1 |
+		gum table -s ',') || return 0
+	[[ -z "${selected}" ]] && return 0
+
+	cmd_view "${selected%%,*}"
+}
+
+cmd_view() {
+	local key="${1:?Usage: jira-pick view <KEY>}"
+
+	jira issue view "${key}" --plain 2>&1 | awk '
+		{ gsub(/\033\[[0-9;]*m/, ""); sub(/[[:space:]]+$/, ""); sub(/^ +/, "") }
+		/^-+.*Subtasks/ { if (line) print line; exit }
+		/^$/ { if (line) { print line; line="" }; if (!blank) print; blank=1; next }
+		{ blank=0; line = (line ? line " " $0 : $0) }
+		END { if (line) print line }
+	'
+
+	local subtasks
+	subtasks=$(jira issue view "${key}" --raw 2>&1 | jq -r '
+		.fields.subtasks[]? |
+		"\(.key)  \(.fields.summary)  •  \(.fields.priority.name)  •  \(.fields.status.name)"
+	') || true
+	if [[ -n "${subtasks}" ]]; then
+		printf '\nSubtasks\n%s\n' "${subtasks}"
+	fi
+}
+
+cmd_epic() {
+	local parent="${1:?Usage: jira-pick epic <PARENT> [--all] [--list]}"
+	shift
+	local list_mode=false status_flags=("${OPEN_STATUSES[@]}")
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--all) status_flags=() ;;
+		--list) list_mode=true ;;
+		*) _die "epic: unknown argument: $1" ;;
+		esac
+		shift
+	done
+
+	_show "${list_mode}" \
+		"KEY,STATUS,ASSIGNEE,SUMMARY" \
+		"KEY,SUMMARY,STATUS,ASSIGNEE" \
+		-P "${parent}" ${status_flags[@]+"${status_flags[@]}"}
+}
+
+cmd_week() {
+	local monday="" label="" list_mode=false status_flags=("${OPEN_STATUSES[@]}")
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--label)
+			label="${2:?--label needs a value}"
+			shift
+			;;
+		--all) status_flags=() ;;
+		--list) list_mode=true ;;
+		-*) _die "week: unknown flag: $1" ;;
+		*) monday="$1" ;;
+		esac
+		shift
+	done
+
+	local sunday
+	if date -v+1d >/dev/null 2>&1; then # BSD/macOS
+		[[ -z "${monday}" ]] && monday=$(date -v-"$(($(date +%u) - 1))"d +%Y-%m-%d)
+		sunday=$(date -j -v+6d -f "%Y-%m-%d" "${monday}" +%Y-%m-%d)
+	else # GNU
+		[[ -z "${monday}" ]] && monday=$(date -d "-$(($(date +%u) - 1)) days" +%Y-%m-%d)
+		sunday=$(date -d "${monday} +6 days" +%Y-%m-%d)
+	fi
+
+	local jql="project IS NOT EMPTY AND assignee = currentUser() AND \"Planned Week\" >= \"${monday}\" AND \"Planned Week\" <= \"${sunday}\""
+	[[ -n "${label}" ]] && jql="${jql} AND labels = \"${label}\""
+
+	_show "${list_mode}" \
+		"KEY,STATUS,ASSIGNEE,SUMMARY" \
+		"KEY,SUMMARY,STATUS,ASSIGNEE" \
+		-q "${jql}" ${status_flags[@]+"${status_flags[@]}"}
+}
+
+cmd_set_week() {
+	local key="${1:?Usage: jira-pick set-week <KEY> <YYYY-MM-DD>}"
+	local week_date="${2:?Usage: jira-pick set-week <KEY> <YYYY-MM-DD>}"
+	: "${JIRA_API_TOKEN:?JIRA_API_TOKEN is not set}"
+
+	curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
+		-H "Content-Type: application/json" \
+		--user "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
+		-d "{\"fields\": {\"${PLANNED_WEEK_FIELD}\": \"${week_date}\"}}" \
+		"${JIRA_SITE}/rest/api/3/issue/${key}"
+}
+
+main() {
+	local command="${1:-}"
+	[[ -z "${command}" ]] && {
+		usage
+		exit 1
+	}
+	shift
+
+	case "${command}" in
+	view) cmd_view "$@" ;;
+	epic) cmd_epic "$@" ;;
+	week) cmd_week "$@" ;;
+	set-week) cmd_set_week "$@" ;;
+	-h | --help) usage ;;
+	*) _die "Unknown command: ${command} (see jira-pick --help)" ;;
+	esac
+}
+
+main "$@"
