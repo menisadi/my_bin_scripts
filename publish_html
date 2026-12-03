@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# publish_html — copy an HTML file into the html-dump repo, rebuild the
+# index, and publish it via GitHub Pages.
+set -euo pipefail
+IFS=$'\n\t'
+
+readonly REPO_DIR="${HOME}/Code/personal/html-dump"
+readonly PAGES_URL="https://menisadi.github.io/html-dump"
+
+usage() {
+	cat <<'EOF'
+Usage: publish_html [--unlisted] <path-to-html-file>
+
+Copies the file into the html-dump repo, regenerates index.html, commits,
+pushes, and prints the published URL.
+
+  --unlisted   Publish as <name>.unlisted.html (kept out of the index)
+  -h, --help   Show this help
+EOF
+}
+
+_warn() { printf '%s\n' "$*" >&2; }
+_die() {
+	_warn "$@"
+	exit 1
+}
+
+main() {
+	local unlisted=false source_file=""
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--unlisted) unlisted=true ;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		-*) _die "Unknown flag: $1" ;;
+		*) source_file="$1" ;;
+		esac
+		shift
+	done
+
+	if [[ -z "${source_file}" || ! -f "${source_file}" ]]; then
+		usage >&2
+		exit 1
+	fi
+
+	local name
+	name="$(basename "${source_file}")"
+	[[ "${unlisted}" == true ]] && name="${name%.html}.unlisted.html"
+
+	cp "${source_file}" "${REPO_DIR}/${name}"
+
+	cd "${REPO_DIR}"
+	./generate_index.sh
+	git add "${name}" index.html
+
+	if git diff --cached --quiet; then
+		_warn "No changes; ${name} is already published."
+	else
+		git commit -m "Add ${name}"
+		git push origin main
+	fi
+
+	printf '%s/%s\n' "${PAGES_URL}" "${name}"
+}
+
+main "$@"
