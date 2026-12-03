@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# bj — pick an article from the bejw reading list and read it.
+#
+# Portability: the leaf light/dark theme follows macOS appearance via
+# `defaults`; elsewhere it falls back to the light theme.
+set -euo pipefail
+IFS=$'\n\t'
+
+readonly LIGHT_THEME="flexoki-light"
+readonly DARK_THEME="kanagawa-wave"
+readonly SYNC_LIMIT=15
+
+picker_mode="filter"
+view_mode="viewer"
+include_read=false
+query=""
+
+usage() {
+	cat <<'EOF'
+Usage: bj [command] [flags]
+
+Commands:
+  (none)            Open a picker and read the chosen article
+  search <query>    Fuzzy-filter with <query> already typed in
+  sync [-r]         Cache unread articles (up to 15) for offline reading
+  wc                Word count per unread article
+
+Picker (bj / bj search):
+  -l, --list        Plain title list instead of the fuzzy filter
+  -t, --table       Column table instead of the fuzzy filter
+View:
+  (default)         leaf viewer with TOC and search
+  -p, --pager       leaf's rendered output in less
+  -i, --images      mdcat (inline images, no pager)
+Other:
+      --read        Include links already marked as read
+  -r, --refresh     (sync) Re-fetch articles even if already cached
+EOF
+}
+
+_warn() { printf '%s\n' "$*" >&2; }
+_die() {
+	_warn "$@"
+	exit 1
+}
+
+_leaf_theme() {
+	local appearance
+	appearance=$(defaults read -g AppleInterfaceStyle 2>/dev/null) || true
+	if [[ "${appearance}" == "Dark" ]]; then
+		printf '%s' "${DARK_THEME}"
+	else
+		printf '%s' "${LIGHT_THEME}"
+	fi
+}
+
+_leaf() {
+	LEAF_THEME="$(_leaf_theme)" leaf "$@"
+}
+
+# _parse_read_flags <allow_query> <args...>
+# Sets picker_mode, view_mode, include_read and (if allowed) query.
+_parse_read_flags() {
+	local allow_query="$1"
+	shift
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		-l | --list) picker_mode="list" ;;
+		-t | --table) picker_mode="table" ;;
+		-p | --pager) view_mode="pager" ;;
+		-i | --images) view_mode="images" ;;
+		--read) include_read=true ;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		-*) _die "Unknown flag: $1" ;;
+		*)
+			[[ "${allow_query}" == true ]] ||
+				_die "Unknown command: $1 (to filter by text, use: bj search <query>)"
+			query="${query:+${query} }$1"
+			;;
+		esac
+		shift
+	done
+}
+
+_bejw_list() {
+	local list_args=(list)
+	[[ "${include_read}" == true ]] && list_args+=(--include-read)
+	bejw "${list_args[@]}" "$@"
+}
+
+_pick_url() {
+	case "${picker_mode}" in
+	table)
+		_bejw_list --format csv | gum table | awk -F',' '{print $NF}'
+		;;
+	list)
+		_bejw_list --format jsonl |
+			jq -r '[.title, .url] | @tsv' |
+			gum choose |
+			cut -f2
+		;;
+	filter)
+		_bejw_list --format jsonl |
+			jq -r '[.title, .url] | @tsv' |
+			gum filter --value "${query}" |
+			cut -f2
+		;;
+	esac
+}
+
+_pick_and_read() {
+	local url
+	url=$(_pick_url) || true
+	[[ -n "${url}" ]] || _die "No URL selected."
+
+	case "${view_mode}" in
+	pager) webread "${url}" | _leaf --inline ansi | less -R ;;
+	images) webread "${url}" | mdcat ;;
+	viewer) webread "${url}" | _leaf ;;
+	esac
+}
+
+cmd_open() {
+	_parse_read_flags false "$@"
+	_pick_and_read
+}
+
+cmd_search() {
+	_parse_read_flags true "$@"
+	[[ -n "${query}" ]] || _die "Usage: bj search <query> [flags]"
+	_pick_and_read
+}
+
+cmd_sync() {
+	local refresh_args=()
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		-r | --refresh) refresh_args=(--refresh) ;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		*) _die "sync: unknown argument: $1" ;;
+		esac
+		shift
+	done
+
+	local urls url
+	urls=$(bejw list --format jsonl | jq -r .url)
+	while IFS= read -r url; do
+		[[ -n "${url}" ]] || continue
+		if webread ${refresh_args[@]+"${refresh_args[@]}"} --quiet "${url}" </dev/null; then
+			printf '✓ %s\n' "${url}"
+		else
+			printf '✗ %s\n' "${url}"
+		fi
+	done < <(head -n "${SYNC_LIMIT}" <<<"${urls}")
+}
+
+cmd_wc() {
+	[[ $# -eq 0 ]] || _die "wc: takes no arguments"
+
+	local url title words
+	bejw list --format jsonl |
+		jq -r '[.url, .title] | @tsv' |
+		while IFS=$'\t' read -r url title; do
+			words=$(webread "${url}" 2>/dev/null </dev/null | wc -w | tr -d ' ') || true
+			printf '%6s  %s\n' "${words}" "${title}"
+		done
+}
+
+main() {
+	case "${1:-}" in
+	search)
+		shift
+		cmd_search "$@"
+		;;
+	sync)
+		shift
+		cmd_sync "$@"
+		;;
+	wc)
+		shift
+		cmd_wc "$@"
+		;;
+	*) cmd_open "$@" ;;
+	esac
+}
+
+main "$@"
