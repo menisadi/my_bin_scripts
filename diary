@@ -1,0 +1,40 @@
+#!/bin/zsh
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" # Hammerspoon has a minimal PATH
+
+usage() {
+	printf '%s\n' \
+		"Usage: diary [-n|--nvim]" \
+		"" \
+		"Open today's diary entry at the last line." \
+		"  -n, --nvim  open in Neovim (Ghostty if not in a terminal) instead of CotEditor" \
+		"  -h, --help  show this help"
+}
+
+use_nvim=false
+case "${1:-}" in
+-h | --help)
+	usage
+	exit 0
+	;;
+-n | --nvim) use_nvim=true ;;
+"") ;;
+*)
+	usage >&2
+	exit 1
+	;;
+esac
+
+mkdir -p ~/Diary
+d=$(date +%F)
+f=~/Diary/$d.md
+[ -f "$f" ] || printf '# תאריך: %s\n\n' "$d" >"$f"
+
+if [[ $use_nvim == true ]]; then
+	if [[ -t 1 ]]; then
+		exec nvim + "$f"
+	else
+		open -na Ghostty --args -e "$(command -v nvim)" + "$f"
+	fi
+else
+	cot --goto "$f:$(($(wc -l <"$f") + 1))"
+fi
