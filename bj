@@ -10,7 +10,6 @@ readonly LIGHT_THEME="flexoki-light"
 readonly DARK_THEME="kanagawa-wave"
 readonly SYNC_LIMIT=15
 
-picker_mode="filter"
 view_mode="viewer"
 include_read=false
 query=""
@@ -25,9 +24,6 @@ Commands:
   sync [-r]         Cache unread articles (up to 15) for offline reading
   wc                Word count per unread article
 
-Picker (bj / bj search):
-  -l, --list        Plain title list instead of the fuzzy filter
-  -t, --table       Column table instead of the fuzzy filter
 View:
   (default)         leaf viewer with TOC and search
   -p, --pager       leaf's rendered output in less
@@ -59,14 +55,12 @@ _leaf() {
 }
 
 # _parse_read_flags <allow_query> <args...>
-# Sets picker_mode, view_mode, include_read and (if allowed) query.
+# Sets view_mode, include_read and (if allowed) query.
 _parse_read_flags() {
 	local allow_query="$1"
 	shift
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
-		-l | --list) picker_mode="list" ;;
-		-t | --table) picker_mode="table" ;;
 		-p | --pager) view_mode="pager" ;;
 		-i | --images) view_mode="images" ;;
 		--read) include_read=true ;;
@@ -92,23 +86,10 @@ _bejw_list() {
 }
 
 _pick_url() {
-	case "${picker_mode}" in
-	table)
-		_bejw_list --format csv | gum table | awk -F',' '{print $NF}'
-		;;
-	list)
-		_bejw_list --format jsonl |
-			jq -r '[.title, .url] | @tsv' |
-			gum choose |
-			cut -f2
-		;;
-	filter)
-		_bejw_list --format jsonl |
-			jq -r '[.title, .url] | @tsv' |
-			gum filter --value "${query}" |
-			cut -f2
-		;;
-	esac
+	_bejw_list --format jsonl |
+		jq -r '[.title, .url] | @tsv' |
+		fzf --delimiter $'\t' --with-nth 1 --no-sort --reverse --query "${query}" |
+		cut -f2
 }
 
 _pick_and_read() {
