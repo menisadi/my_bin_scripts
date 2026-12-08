@@ -87,9 +87,13 @@ _bejw_list() {
 
 _pick_url() {
 	_bejw_list --format jsonl |
-		jq -r '[.title, .url] | @tsv' |
-		fzf --delimiter $'\t' --with-nth 1 --no-sort --reverse --query "${query}" |
-		cut -f2
+		jq -r --argjson mark "${include_read}" '
+			(if $mark then (if .status == "read" then "✓ " else "  " end) else "" end) as $prefix |
+			"\($prefix)\(.title)\t\(.url)"
+		' |
+		fzf --delimiter $'\t' --with-nth 1 --accept-nth 2 \
+			--preview 'echo {2}' --preview-window down,1 \
+			--no-sort --reverse --query "${query}"
 }
 
 _pick_and_read() {
