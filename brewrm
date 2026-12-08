@@ -6,8 +6,8 @@ usage() {
   cat <<'EOF'
 Usage: brewrm [-h|--help]
 
-Pick installed Homebrew formulae and casks with gum, confirm, then uninstall.
-Requires: brew, gum, jq.
+Pick installed Homebrew formulae and casks with fzf, confirm, then uninstall.
+Requires: brew, fzf, jq.
 EOF
 }
 
@@ -30,7 +30,7 @@ case "${1:-}" in
 esac
 
 command -v brew >/dev/null 2>&1 || _die "brew not found"
-command -v gum >/dev/null 2>&1 || _die "gum not found"
+command -v fzf >/dev/null 2>&1 || _die "fzf not found"
 command -v jq >/dev/null 2>&1 || _die "jq not found"
 
 # Lines look like "name (formula) - desc" or "name (cask) - desc".
@@ -46,7 +46,7 @@ choices="$(
 
 selected="$(
   printf '%s\n' "${choices}" |
-    gum filter --no-limit --header "Select packages to uninstall (tab to mark, enter to confirm)" || true
+    fzf --multi --reverse --header "Select packages to uninstall (tab to mark, enter to confirm)" || true
 )"
 
 [[ -n "${selected}" ]] || exit 0
@@ -65,7 +65,8 @@ done <<<"${selected}"
 printf 'About to uninstall:\n'
 printf '  %s\n' "${formulae[@]+"${formulae[@]}"}" "${casks[@]+"${casks[@]}"}"
 
-gum confirm "Uninstall $((${#formulae[@]} + ${#casks[@]})) package(s)?" || exit 0
+read -rp "Uninstall $((${#formulae[@]} + ${#casks[@]})) package(s)? [y/N] " answer
+[[ "${answer}" == [yY]* ]] || exit 0
 
 if ((${#formulae[@]} > 0)); then
   brew uninstall --formula "${formulae[@]}"
