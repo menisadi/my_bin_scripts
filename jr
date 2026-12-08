@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# jr — list, pick, and view Jira issues (wraps jira-cli + gum + qsv).
+# jr — list, pick, and view Jira issues (wraps jira-cli + fzf + qsv).
 #
 # Portability: `week` computes dates with BSD `date -v` on macOS and falls
 # back to GNU `date -d` elsewhere.
@@ -49,10 +49,11 @@ _show() {
 
 	local selected
 	selected=$(jira issue list "$@" --csv --columns "${pick_columns}" 2>&1 |
-		gum table -s ',') || return 0
+		qsv table |
+		fzf --header-lines=1 --no-sort --reverse) || return 0
 	[[ -z "${selected}" ]] && return 0
 
-	cmd_view "${selected%%,*}"
+	cmd_view "${selected%% *}"
 }
 
 cmd_view() {
