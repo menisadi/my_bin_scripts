@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# jira-pick — list, pick, and view Jira issues (wraps jira-cli + gum + qsv).
+# jr — list, pick, and view Jira issues (wraps jira-cli + gum + qsv).
 #
 # Portability: `week` computes dates with BSD `date -v` on macOS and falls
 # back to GNU `date -d` elsewhere.
@@ -13,7 +13,7 @@ readonly OPEN_STATUSES=(--status "To Do" --status "In Progress")
 
 usage() {
 	cat <<'EOF'
-Usage: jira-pick <command> [args]
+Usage: jr <command> [args]
 
 Commands:
   view <KEY>                          Show an issue and its subtasks
@@ -56,7 +56,7 @@ _show() {
 }
 
 cmd_view() {
-	local key="${1:?Usage: jira-pick view <KEY>}"
+	local key="${1:?Usage: jr view <KEY>}"
 
 	jira issue view "${key}" --plain 2>&1 | awk '
 		{ gsub(/\033\[[0-9;]*m/, ""); sub(/[[:space:]]+$/, ""); sub(/^ +/, "") }
@@ -77,7 +77,7 @@ cmd_view() {
 }
 
 cmd_epic() {
-	local parent="${1:?Usage: jira-pick epic <PARENT> [--all] [--list]}"
+	local parent="${1:?Usage: jr epic <PARENT> [--all] [--list]}"
 	shift
 	local list_mode=false status_flags=("${OPEN_STATUSES[@]}")
 	while [[ $# -gt 0 ]]; do
@@ -130,8 +130,8 @@ cmd_week() {
 }
 
 cmd_set_week() {
-	local key="${1:?Usage: jira-pick set-week <KEY> <YYYY-MM-DD>}"
-	local week_date="${2:?Usage: jira-pick set-week <KEY> <YYYY-MM-DD>}"
+	local key="${1:?Usage: jr set-week <KEY> <YYYY-MM-DD>}"
+	local week_date="${2:?Usage: jr set-week <KEY> <YYYY-MM-DD>}"
 	: "${JIRA_API_TOKEN:?JIRA_API_TOKEN is not set}"
 
 	curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
@@ -155,7 +155,7 @@ main() {
 	week) cmd_week "$@" ;;
 	set-week) cmd_set_week "$@" ;;
 	-h | --help) usage ;;
-	*) _die "Unknown command: ${command} (see jira-pick --help)" ;;
+	*) _die "Unknown command: ${command} (see jr --help)" ;;
 	esac
 }
 
