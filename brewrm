@@ -7,7 +7,7 @@ usage() {
 Usage: brewrm [-h|--help]
 
 Pick installed Homebrew formulae and casks with fzf, confirm, then uninstall.
-Requires: brew, fzf, jq.
+Requires: brew, fzf, jq, qsv.
 EOF
 }
 
@@ -32,21 +32,29 @@ esac
 command -v brew >/dev/null 2>&1 || _die "brew not found"
 command -v fzf >/dev/null 2>&1 || _die "fzf not found"
 command -v jq >/dev/null 2>&1 || _die "jq not found"
+command -v qsv >/dev/null 2>&1 || _die "qsv not found"
 
-# Lines look like "name (formula) - desc" or "name (cask) - desc".
-choices="$(
+# CSV rows: name,type,desc (type is "formula" or "cask").
+rows="$(
   brew info --json=v2 --installed |
     jq -r '
-      (.formulae[] | "\(.name) (formula) - \(.desc // "")"),
-      (.casks[] | "\(.token) (cask) - \(.desc // "")")
-    ' | sort
+      [
+        (.formulae[] | [.name, "formula", (.desc // "")]),
+        (.casks[] | [.token, "cask", (.desc // "")])
+      ] | sort_by(.[0]) | .[] | @csv
+    '
 )"
 
-[[ -n "${choices}" ]] || _die "Nothing installed."
+[[ -n "${rows}" ]] || _die "Nothing installed."
 
 selected="$(
-  printf '%s\n' "${choices}" |
-    fzf --multi --reverse --header "Select packages to uninstall (tab to mark, enter to confirm)" || true
+  {
+    printf 'NAME,TYPE,DESCRIPTION\n'
+    printf '%s\n' "${rows}"
+  } |
+    qsv table |
+    fzf --multi --reverse --header-lines=1 \
+      --header "Select packages to uninstall (tab to mark, enter to confirm)" || true
 )"
 
 [[ -n "${selected}" ]] || exit 0
@@ -55,9 +63,9 @@ formulae=()
 casks=()
 while IFS= read -r line; do
   [[ -n "${line}" ]] || continue
-  name="${line%% *}"
-  case "${line}" in
-    "${name} (cask)"*) casks+=("${name}") ;;
+  IFS=' ' read -r name type _ <<<"${line}"
+  case "${type}" in
+    cask) casks+=("${name}") ;;
     *) formulae+=("${name}") ;;
   esac
 done <<<"${selected}"
