@@ -1,6 +1,13 @@
 #!/usr/bin/env zsh
 # Colorized multi-city weather display
 
+# _color <256-color> <text> [faint]
+_color() {
+  local style="38;5;$1"
+  [[ -n "${3:-}" ]] && style="2;${style}"
+  printf '\e[%sm%s\e[0m' "${style}" "$2"
+}
+
 curl -s 'wttr.in/{Yeruham,Tel+Aviv,Ein+Hacarmel,Chicago,Baltimore}?format=%l:+%c+%t++⏰+%T\n' \
 | sed 's/.....$//' \
 | while IFS= read -r line; do
@@ -22,11 +29,11 @@ curl -s 'wttr.in/{Yeruham,Tel+Aviv,Ein+Hacarmel,Chicago,Baltimore}?format=%l:+%c
     time_p="$(printf '%8s'   "$time")"
 
     printf "%s %s\t%s  %s %s\n" \
-      "$(gum style --foreground 147 "$loc_p")" \
-      "$(gum style --foreground 255 "$icon")" \
-      "$(gum style --foreground "$tcol" "$temp_p")" \
-      "$(gum style --faint --foreground 244 "⏰")" \
-      "$(gum style --faint --foreground 244 "$time_p")"
+      "$(_color 147 "$loc_p")" \
+      "$(_color 255 "$icon")" \
+      "$(_color "$tcol" "$temp_p")" \
+      "$(_color 244 "⏰" faint)" \
+      "$(_color 244 "$time_p" faint)"
   done
 
 # vim: ft=zsh
