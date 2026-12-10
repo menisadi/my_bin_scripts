@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+usage() {
+    cat <<'EOF'
+Usage: pushme [-t title] [message...]
+
+Send a push notification to your phone via ntfy.sh.
+If no message is given, it is read from stdin.
+
+Options:
+  -t, --title TITLE   Notification title
+  -h, --help          Show this help
+
+Requires NTFY_TOPIC to be set in the environment.
+EOF
+}
+
+_warn() { printf '%s\n' "$*" >&2; }
+_die() {
+    _warn "$@"
+    exit 1
+}
+
+title=""
+
+while [[ $# -gt 0 ]]; do
+    case "${1}" in
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        -t | --title)
+            title="${2:?--title requires a value}"
+            shift 2
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            _die "Unknown option: ${1}"
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+topic="${NTFY_TOPIC:-}"
+[[ -n "${topic}" ]] || _die "NTFY_TOPIC is not set"
+
+if [[ $# -gt 0 ]]; then
+    message="$(IFS=' '; printf '%s' "$*")"
+else
+    message="$(cat)"
+fi
+
+[[ -n "${message}" ]] || _die "Empty message"
+
+curl_args=(-fsS -o /dev/null --data-binary "${message}")
+if [[ -n "${title}" ]]; then
+    curl_args+=(-H "Title: ${title}")
+fi
+
+curl "${curl_args[@]}" "https://ntfy.sh/${topic}"
