@@ -3,29 +3,39 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" # Hammerspoon has a minimal
 
 usage() {
 	printf '%s\n' \
-		"Usage: diary [-n|--nvim]" \
+		"Usage: diary [-n|--nvim] [-y|--yesterday]" \
 		"" \
 		"Open today's diary entry at the last line." \
-		"  -n, --nvim  open in Neovim (Ghostty if not in a terminal) instead of CotEditor" \
-		"  -h, --help  show this help"
+		"  -n, --nvim       open in Neovim (Ghostty if not in a terminal) instead of CotEditor" \
+		"  -y, --yesterday  open yesterday's entry instead of today's" \
+		"  -h, --help       show this help"
 }
 
 use_nvim=false
-case "${1:-}" in
--h | --help)
-	usage
-	exit 0
-	;;
--n | --nvim) use_nvim=true ;;
-"") ;;
-*)
-	usage >&2
-	exit 1
-	;;
-esac
+use_yesterday=false
+while (($#)); do
+	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	-n | --nvim) use_nvim=true ;;
+	-y | --yesterday) use_yesterday=true ;;
+	*)
+		usage >&2
+		exit 1
+		;;
+	esac
+	shift
+done
 
 mkdir -p ~/Diary
-d=$(date +%F)
+if [[ $use_yesterday == true ]]; then
+	# BSD date first, GNU fallback
+	d=$(date -v-1d +%F 2>/dev/null || date -d yesterday +%F)
+else
+	d=$(date +%F)
+fi
 f=~/Diary/$d.md
 [ -f "$f" ] || printf '# תאריך: %s\n\n' "$d" >"$f"
 
