@@ -18,7 +18,7 @@ Usage: jr <command> [args]
 Commands:
   view <KEY>                          Show an issue and its subtasks
   epic <PARENT> [--all] [-p]          Children of a parent issue (To Do / In Progress)
-  week [YYYY-MM-DD] [--label L] [--all] [-p]
+  week [YYYY-MM-DD] [--label L] [--epic KEY] [--all] [-p]
                                       My issues planned for the week starting that Monday
   set-week <KEY> <YYYY-MM-DD>         Set an issue's "Planned Week" field
 
@@ -97,11 +97,15 @@ cmd_epic() {
 }
 
 cmd_week() {
-	local monday="" label="" list_mode=true status_flags=("${OPEN_STATUSES[@]}")
+	local monday="" label="" epic="" list_mode=true status_flags=("${OPEN_STATUSES[@]}")
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--label)
 			label="${2:?--label needs a value}"
+			shift
+			;;
+		--epic)
+			epic="${2:?--epic needs a value}"
 			shift
 			;;
 		--all) status_flags=() ;;
@@ -123,6 +127,7 @@ cmd_week() {
 
 	local jql="project IS NOT EMPTY AND assignee = currentUser() AND \"Planned Week\" >= \"${monday}\" AND \"Planned Week\" <= \"${sunday}\""
 	[[ -n "${label}" ]] && jql="${jql} AND labels = \"${label}\""
+	[[ -n "${epic}" ]] && jql="${jql} AND parent = \"${epic}\""
 
 	_show "${list_mode}" \
 		"KEY,STATUS,ASSIGNEE,SUMMARY" \
