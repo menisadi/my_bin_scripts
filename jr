@@ -17,14 +17,14 @@ Usage: jr <command> [args]
 
 Commands:
   view <KEY>                          Show an issue and its subtasks
-  epic <PARENT> [--all] [--list]      Children of a parent issue (To Do / In Progress)
-  week [YYYY-MM-DD] [--label L] [--all] [--list]
+  epic <PARENT> [--all] [-p]          Children of a parent issue (To Do / In Progress)
+  week [YYYY-MM-DD] [--label L] [--all] [-p]
                                       My issues planned for the week starting that Monday
   set-week <KEY> <YYYY-MM-DD>         Set an issue's "Planned Week" field
 
 Common flags:
-  --all    Include all statuses
-  --list   Print a table instead of opening the picker
+  --all       Include all statuses
+  -p, --pick  Open the fzf picker instead of printing a table
 EOF
 }
 
@@ -78,13 +78,13 @@ cmd_view() {
 }
 
 cmd_epic() {
-	local parent="${1:?Usage: jr epic <PARENT> [--all] [--list]}"
+	local parent="${1:?Usage: jr epic <PARENT> [--all] [-p]}"
 	shift
-	local list_mode=false status_flags=("${OPEN_STATUSES[@]}")
+	local list_mode=true status_flags=("${OPEN_STATUSES[@]}")
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--all) status_flags=() ;;
-		--list) list_mode=true ;;
+		-p | --pick) list_mode=false ;;
 		*) _die "epic: unknown argument: $1" ;;
 		esac
 		shift
@@ -97,7 +97,7 @@ cmd_epic() {
 }
 
 cmd_week() {
-	local monday="" label="" list_mode=false status_flags=("${OPEN_STATUSES[@]}")
+	local monday="" label="" list_mode=true status_flags=("${OPEN_STATUSES[@]}")
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--label)
@@ -105,7 +105,7 @@ cmd_week() {
 			shift
 			;;
 		--all) status_flags=() ;;
-		--list) list_mode=true ;;
+		-p | --pick) list_mode=false ;;
 		-*) _die "week: unknown flag: $1" ;;
 		*) monday="$1" ;;
 		esac
