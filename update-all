@@ -273,7 +273,10 @@ kvim_before="$(_lazy_versions "${kvim_lock}")"
 astronvim_before="$(_lazy_versions "${astronvim_lock}")"
 pack_before="$(_pack_versions "${pack_lock}")"
 
-_step "Homebrew update" _brew_update
+_step "Homebrew update" _brew_update || {
+  _warn "brew update failed; continuing"
+  exit_status=1
+}
 _step "Homebrew upgrade" _brew_upgrade || {
   _warn "brew upgrade failed; continuing"
   exit_status=1
