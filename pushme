@@ -14,6 +14,9 @@ Options:
   -h, --help          Show this help
 
 Requires NTFY_TOPIC to be set in the environment.
+
+Exits 0 if ntfy.sh accepted the message (silent on success);
+exits non-zero with an error on stderr otherwise.
 EOF
 }
 
@@ -59,7 +62,7 @@ fi
 
 [[ -n "${message}" ]] || _die "Empty message"
 
-curl_args=(-fsS -o /dev/null --data-binary "${message}")
+curl_args=(-fsS --max-time 15 -o /dev/null --data-binary "${message}")
 if [[ -n "${title}" ]]; then
     curl_args+=(-H "Title: ${title}")
 fi
