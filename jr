@@ -20,7 +20,7 @@ Commands:
   epic <PARENT> [--all] [-p]          Children of a parent issue (To Do / In Progress)
   week [YYYY-MM-DD] [--label L] [--epic KEY] [--all] [-p]
                                       My issues planned for the week starting that Monday
-  set-week <KEY> <YYYY-MM-DD>         Set an issue's "Planned Week" field
+  set-week <KEY> <YYYY-MM-DD|--clear> Set (or clear) an issue's "Planned Week" field
 
 Common flags:
   --all       Include all statuses
@@ -136,14 +136,17 @@ cmd_week() {
 }
 
 cmd_set_week() {
-	local key="${1:?Usage: jr set-week <KEY> <YYYY-MM-DD>}"
-	local week_date="${2:?Usage: jr set-week <KEY> <YYYY-MM-DD>}"
+	local key="${1:?Usage: jr set-week <KEY> <YYYY-MM-DD|--clear>}"
+	local week_date="${2:?Usage: jr set-week <KEY> <YYYY-MM-DD|--clear>}"
 	: "${JIRA_API_TOKEN:?JIRA_API_TOKEN is not set}"
+
+	local field_value="\"${week_date}\""
+	[[ "${week_date}" == "--clear" ]] && field_value="null"
 
 	curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
 		-H "Content-Type: application/json" \
 		--user "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
-		-d "{\"fields\": {\"${PLANNED_WEEK_FIELD}\": \"${week_date}\"}}" \
+		-d "{\"fields\": {\"${PLANNED_WEEK_FIELD}\": ${field_value}}}" \
 		"${JIRA_SITE}/rest/api/3/issue/${key}"
 }
 
