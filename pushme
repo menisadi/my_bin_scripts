@@ -51,6 +51,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [[ -z "${NTFY_TOPIC:-}" && -r "${HOME}/.config/pushme/env" ]]; then
+    # shellcheck source=/dev/null
+    source "${HOME}/.config/pushme/env"
+fi
+
 topic="${NTFY_TOPIC:-}"
 [[ -n "${topic}" ]] || _die "NTFY_TOPIC is not set"
 
