@@ -13,7 +13,8 @@ Options:
   -t, --title TITLE   Notification title
   -h, --help          Show this help
 
-Requires NTFY_TOPIC to be set in the environment.
+Requires NTFY_TOPIC, taken from the environment or, if unset there,
+from ~/.config/pushme/env (e.g. `export NTFY_TOPIC=...`).
 
 Exits 0 if ntfy.sh accepted the message (silent on success);
 exits non-zero with an error on stderr otherwise.
