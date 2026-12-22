@@ -36,13 +36,23 @@ if [[ "$refresh" == false && -s "$cache_file" ]]; then
   exit 0
 fi
 
-# Try trafilatura directly first (|| true: may exit non-zero on blocked URLs)
-content=$(trafilatura --markdown --images -u "$url" 2>/dev/null || true)
+# Fetch once with a browser user-agent (|| true: blocked URLs may fail)
+html=$(curl -sL -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" "$url" || true)
+content=""
 
-# Fallback: fetch with browser user-agent, then pipe to trafilatura
+# Prefer defuddle when installed
+if command -v defuddle >/dev/null; then
+  content=$(printf '%s' "$html" | defuddle parse - --markdown 2>/dev/null || true)
+fi
+
+# Fallback: trafilatura on the same HTML
 if [[ -z "$content" ]]; then
-  html=$(curl -sL -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" "$url" || true)
-  content=$(echo "$html" | trafilatura --markdown --images 2>/dev/null || true)
+  content=$(printf '%s' "$html" | trafilatura --markdown --images --links 2>/dev/null || true)
+fi
+
+# Last resort: let trafilatura fetch the page itself
+if [[ -z "$content" ]]; then
+  content=$(trafilatura --markdown --images --links -u "$url" 2>/dev/null || true)
 fi
 
 if [[ -n "$content" ]]; then
